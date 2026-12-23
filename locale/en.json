@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Session groups",
+    "description": "Create named groups inside each workspace and organize sessions with the tag button at the end of a row or by drag and drop. Groups and collapsed state persist automatically. Session rows keep the native right-click menu and ellipsis button, including rename, pin, fork, read state, archive, and other contributions from the installed DSH and plugins. Drag workspace headers to reorder them with the native before/after insertion rules; the Host stores the order. While enabled it replaces the sidebar workspace browser with session creation, name search, workspace adding, and an archived-session toggle; disable it to restore the shipped browser. Groups stay in this browser locally and do not sync across devices."
+  }
+}

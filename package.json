@@ -1,0 +1,64 @@
+{
+  "name": "dsh-groups-create",
+  "version": "0.3.0",
+  "description": "Create named session groups inside each DSH workspace and reorder workspaces by dragging their headers.",
+  "license": "MIT",
+  "author": "linsijia1002",
+  "homepage": "https://github.com/linsijia1002/dsh-groups-create#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/linsijia1002/dsh-groups-create.git"
+  },
+  "bugs": {
+    "url": "https://github.com/linsijia1002/dsh-groups-create/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "session-groups",
+    "workspace",
+    "sidebar"
+  ],
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test tests/client.test.cjs"
+  },
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "README.zh.md",
+    "icon.svg",
+    "LICENSE",
+    "tests"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-context-menu",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-workspace"
+      ]
+    }
+  }
+}
