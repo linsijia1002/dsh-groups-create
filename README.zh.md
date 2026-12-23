@@ -35,6 +35,6 @@
 
 ## 安装与验证
 
-从 npm 安装：在 DSH 的 **插件 → 添加插件** 中输入 `dsh-groups-create`，或运行 `dsh plugin add dsh-groups-create`。刚发布的版本可能受 pnpm 约 24 小时的发布等待期影响；需要立即安装时可以写明确版本，例如 `dsh-groups-create@0.3.0`。也可以复制本仓库目录，在 **插件 → 添加插件** 中选择该目录作为本地 bundle。
+从 GitHub 安装：在 DSH 的 **插件 → 添加插件** 中输入 `https://github.com/linsijia1002/dsh-groups-create`（对应 Git 地址），或运行 `dsh plugin add https://github.com/linsijia1002/dsh-groups-create`。也可以从本仓库的 Releases 下载 `dsh-groups-create-0.3.0.tgz`，或复制本仓库目录，在 **插件 → 添加插件** 中选择该压缩包或本地目录。
 
-源码仓库：<https://github.com/linsijia1002/dsh-groups-create>。包声明支持运行版本 `0.3.0-rc.4` 所在的 `^0.3.0-rc.4` 范围；Host 半部只有无副作用的 `apply()`，浏览器半部为单个原生模块，不依赖构建或额外 npm 包。运行 `npm test`（或 `node --test tests/client.test.cjs`）可执行测试。
+源码仓库：<https://github.com/linsijia1002/dsh-groups-create>。包声明支持运行版本 `0.3.0-rc.4` 所在的 `^0.3.0-rc.4` 范围；Host 半部只有无副作用的 `apply()`，浏览器半部为单个原生模块，也没有依赖构建脚本，不需要额外 npm 依赖或编译。运行 `npm test`（或 `node --test tests/client.test.cjs`）可执行测试。
