@@ -1,42 +1,44 @@
-# Session groups
+# 会话分组
 
-Create **named session groups inside each workspace** so a long sidebar list can be organized by purpose. Grouping is a view over existing sessions: it does not move project folders, rewrite session logs, or change workspace membership on the Host.
+[English](README.en.md) | 中文
 
-## Using it
+在侧栏里为**每个工作区单独创建会话分组**，把同一工作区里的许多会话按用途归类。分组只改变侧栏的呈现，不会移动项目目录、改写会话日志或修改 Host 的工作区成员关系。
 
-1. With the plugin enabled, the sidebar header reads "Session groups". Each workspace row has **New session** and **New group** icon buttons. Choose the folder-plus icon to create a group. The list stays uncluttered by default, with no inline instructional copy.
-2. Choose **New group**, type a name, and press Enter. Esc cancels. Empty or duplicate names (within one workspace) stay in the editor with an inline explanation.
-3. Move a session:
-   - Hover its row and click the tag button at the end of the row, then choose a group.
-   - Choose **New group and move here** at the bottom of that chooser to create and assign in one step.
-   - Choose **Remove from group (Ungrouped)** to clear its assignment.
-   - You can also drag a session row onto a group header or group area. Dropping it on the Ungrouped area or a workspace header clears the assignment.
-4. Click a group row to collapse or expand it. Its pencil and trash buttons rename or delete it. Delete asks for an in-place confirmation; its sessions return to Ungrouped and are never deleted.
-5. Click a workspace row to fold the workspace. Its chat-plus button creates a session in that workspace.
+## 怎么用
 
-Assignments and group definitions persist automatically. A grouped session appears under its group; an unassigned one appears under **Ungrouped**. Inside a group, the current New Session and pinned sessions come first, followed by most recently updated sessions.
+1. 启用插件后，侧栏顶部显示「会话分组」。每个工作区标题右侧有「新建会话」和「新建分组」两个图标按钮；点击带加号的文件夹图标即可新建分组，列表默认不显示教学提示文案。
+2. 点击「新建分组」，输入名称后按 Enter。按 Esc 取消，名称为空或同一工作区内重名时会留在输入框并提示。
+3. 把会话归类：
+   - 鼠标移到一个会话行上，点击行尾出现的标签按钮，在弹出的列表中选择分组。
+   - 也可以直接选择一个现有分组，或在选择器底部输入名称，**新建分组并移入**。
+   - 选择「移出分组（未分组）」把会话移回未分组。
+   - 也可以直接把会话行拖到分组标题或分组区域上；拖到未分组区域或工作区标题上可移出分组。
+4. 点击分组行可以折叠或展开。分组标题右侧的铅笔和垃圾桶按钮用于重命名或删除；删除前会就地确认，删除后其中的会话回到「未分组」，不会删除会话本身。
+5. 点击工作区行可以折叠或展开整个工作区；工作区右侧的对话气泡加号可新建会话。
 
-## Other sidebar controls
+会话和分组的归属会自动保存。每次打开侧栏时，已分组会话显示在所属分组下，未归类的会话集中显示在「未分组」下。组内先显示当前的新会话和置顶会话，其余按最近更新时间排序。
 
-- **Left-aligned conversation and composer.** An active conversation no longer centers its narrower transcript column in a wide window: the transcript and the input card sit against the left gutter. This uses the shipped conversation width axis's end reserve, set 25px below its maximum so the transcript and input card each gain about 25px of extra space beside the sidebar; both move together with the bottom status row and scroll range. In this layout the left resize strip collapses, while the right-hand width handle still resizes the column; the turn rail hides when its left band is too narrow. The New Session hero stays centered, and disabling the plugin restores the shipped centered layout.
-- **The right sidebar uses the free space on the right first.** A normal right sidebar opens as an overlay in the space left unused by the anchored conversation when at least a 16px gap remains between the panel and the transcript's right edge. The transcript and composer keep their width and position instead of being pushed. If the gap is insufficient, the sidebar is fullscreen, or the main view is not the conversation, the shipped push layout is used so content is never covered. Widening the sidebar or resizing the window past that limit falls back to the native push; disabling the plugin restores the original behavior.
-- **The native session menu is preserved.** Right-click a session row, press `Shift+F10`, or choose the `…` button at its end to open DSH's shared context menu. Actions registered on the session target by the shipped UI and by other plugins appear and run as usual, including rename, pin/unpin, read/unread state, fork, copy session ID, archive/unarchive, and third-party additions. The host renders the popup outside the list; grouping contributes only the captured session target and trigger button.
-- **Workspace drag ordering is preserved.** Press and drag a workspace header. Dropping on the upper half of another workspace inserts before it; dropping on the lower half inserts after it. An insertion line previews the position, and release commits through the Host's workspace ordering API so the new order survives restart. Drops on the dragged workspace itself or at its current position do nothing; the local **Other sessions** bucket is not reorderable.
-- The magnifier in the header filters the sidebar by session title/display title, group name, or workspace name/path. A group-name match shows that group's sessions; a workspace-name match shows that workspace's sessions. Esc or the close button leaves search.
-- The plus in the header opens the system directory picker, adds the chosen folder as a workspace, and follows the shipped behavior by opening a blank session there.
-- A footer control toggles archived sessions. Archived rows are dimmed and cannot be opened directly, but can be unarchived or reorganized first.
+## 其他侧栏操作
 
-## Data and limits
+- **主对话与输入框左对齐**：正在对话的会话不再把较窄的正文列居中放在宽窗口里；正文和下方输入卡片会贴近左侧留白。这里沿用 DSH 原生会话宽度轴的末端预留，并比最大预留值少 25px，给正文和输入卡片在侧边栏旁各多留约 25px 的间距，因此两者、底部状态行和滚动范围会一起移动。该布局下左侧拖拽条收起，右侧调宽手柄仍可拖动改变列宽；左侧没有足够沟槽时轮次轨道导航自动隐藏。新会话欢迎页保持居中，停用插件后恢复原生居中布局。
+- **右侧栏优先使用右边的空位**：左对齐后右侧本来就有较多留白。打开普通的右侧栏时，如果侧栏面板与正文右缘之间还能留出至少 16px 空隙，侧栏会以浮层方式打开在上述空位里，主对话和输入框的宽度、位置都不变，不会被推挤。若空隙不足、侧栏处于全屏，或当前不是主对话视图，则仍使用 DSH 原生的推挤布局，避免遮挡正文。拖动右侧栏变宽或缩放窗口导致空隙不足时，会自动切回原生推挤布局；关闭插件后恢复原生行为。
+- **原生会话菜单已保留**：右键会话行、按 `Shift+F10`，或点击行尾的 `…` 按钮，会打开 DSH 的共享上下文菜单。原生侧栏和其他插件注册到会话目标的菜单操作会继续出现并可执行，例如重命名、置顶/取消置顶、标为已读/未读、分叉、复制会话 ID、归档/取消归档，以及第三方插件自行添加的操作。菜单本身由宿主渲染在列表外层，分组只负责提供会话目标和触发按钮，不会拦截或改写这些操作。
+- **工作区拖动排序已保留**：按住一个工作区标题行拖动，移到另一个工作区的上半部会插入到它前面，移到下半部会插入到它后面；拖动期间显示插入线。松手后通过 Host 的工作区排序接口保存新顺序，重启后仍保留。拖到自身或没有改变顺序的位置不会提交；「其他会话」是本地零散会话桶，不参与排序。
+- 标题右侧的放大镜按会话名称、已有显示标题、分组名称或工作区名称/路径筛选当前侧栏；匹配分组名时显示该组里的会话，匹配工作区名时显示该工作区内的会话。按 Esc 或点关闭按钮退出搜索。
+- 标题右侧的加号打开系统目录选择器，把选中的文件夹添加为工作区，并按原生行为在其中打开一个空白新会话。
+- 列表底部可切换是否显示已归档会话。已归档行会变暗，不能直接打开，但可以先「取消归档」或继续调整分组。
 
-- Group definitions, session assignments, workspace/group collapse state, and the archived-visibility preference live in browser localStorage under `dsh.sessionGroups.v1`. Like the shipped sidebar's own view preferences, this is local view state: it does not sync across devices, is lost when site data is cleared, and is never written into a session log.
-- Other windows on the same browser origin follow changes through the `storage` event; clearing or removing the saved records in one window resets the others to blank groups too. Simultaneous edits in multiple windows use last-write-wins over the complete snapshot. If local storage is unavailable or corrupt, the sidebar explains this and keeps the in-memory change for the current window.
-- Archived membership and pinned marks come from the Host. If a grouped session is archived while archives are hidden, its assignment remains and it returns to the same group when archived rows are shown.
-- Sessions outside every workspace appear under **Other sessions** and can be opened or unarchived, but cannot be assigned to a workspace group.
-- While enabled, this plugin shadows the whole sidebar Workspace browser. It provides grouping, name search, new session, add workspace, workspace drag ordering, folding, archived visibility, and unarchive, and session rows keep the native shared context menu and `…` trigger. It still does not provide the shipped browser's conversation-content search, workspace-row context menus, workspace rename/delete/tree, per-session manual or drag ordering (groups still sort the current New Session, then pinned rows, then most recently updated), or the shipped hover shortcut buttons for archive/pin (those session actions remain available through the restored native menu). DSH's native cleanup action is archive; if your delete-session entry comes from another plugin, it returns with the other session-target contributions. **Disable or remove the plugin to restore the shipped browser.** Grouping records stay in local storage.
-- No model tools, prompts, remote methods, configuration fields, credentials, or extra network requests are added.
+## 数据与边界
 
-## Install
+- 分组定义、会话归属、工作区/分组折叠状态和已归档显示偏好保存在当前页面源的浏览器本地存储键 `dsh.sessionGroups.v1` 中。它和原生侧栏的视图偏好一样是本机视图状态：不会跨设备同步，清除站点数据会丢失，也不会写进会话日志。
+- 同一浏览器源的多个窗口通过 `storage` 事件同步；另一窗口清除或删除分组记录时，当前窗口也会重置为空分组。多窗口同时编辑采用整份快照后写覆盖先写的策略。本地存储不可用或已损坏时，侧栏会给出提示并保留内存内的更改。
+- 会话的归档显示状态和置顶标记来自 Host；如果会话已归档且当前隐藏归档，它仍保留分组归属，切换显示归档后会回到原分组。
+- 不在任何工作区里的零散会话显示在「其他会话」下，只能打开、取消归档，不能纳入工作区分组。
+- 本插件在启用期间接管整个「工作区浏览器」位置。它提供上面的分组、搜索名称、新建会话、添加工作区、工作区拖动排序、折叠、归档显示与取消归档；会话行保留原生共享上下文菜单和 `…` 入口。当前仍不提供原生浏览器的内容搜索、工作区行的右键菜单及工作区重命名/删除/树形层级、会话的手动或拖动排序（组内仍按当前新会话、置顶和最近更新顺序排列），也不渲染原生侧栏的归档/置顶悬停快捷按钮（这些会话操作仍可从恢复的原生菜单执行）。DSH 的原生会话清理操作是归档；如果你的“删除会话”入口来自其他插件，它会和其他注册到会话目标的菜单操作一起恢复。**停用或卸载插件后原生侧栏立即恢复**，本项目使用的会话分组记录仍留在本机。
+- 插件没有新增模型工具、提示词、远程调用、配置项或凭据；不发起额外网络请求。
 
-Install from GitHub by entering `https://github.com/linsijia1002/dsh-groups-create` (a Git address) in DSH **Plugins → Add plugin**, or run `dsh plugin add https://github.com/linsijia1002/dsh-groups-create`. You can also download `dsh-groups-create-0.5.0.tgz` from this repository's Releases, or choose this repository directory as a local bundle in **Plugins → Add plugin**.
+## 安装与验证
 
-Source repository: <https://github.com/linsijia1002/dsh-groups-create>. The manifest declares `^0.3.0-rc.4` for DSH `0.3.0-rc.4`. The Host side is a no-op `apply()`, and the browser side is one plain module with no build step, build-script dependency, or extra npm dependency. Run `npm test` (or `node --test tests/client.test.cjs`) for the test suite.
+从 GitHub 安装：在 DSH 的 **插件 → 添加插件** 中输入 `https://github.com/linsijia1002/dsh-groups-create`（对应 Git 地址），或运行 `dsh plugin add https://github.com/linsijia1002/dsh-groups-create`。也可以从本仓库的 Releases 下载 `dsh-groups-create-0.5.1.tgz`，或复制本仓库目录，在 **插件 → 添加插件** 中选择该压缩包或本地目录。
+
+源码仓库：<https://github.com/linsijia1002/dsh-groups-create>。包声明支持运行版本 `0.3.0-rc.4` 所在的 `^0.3.0-rc.4` 范围；Host 半部只有无副作用的 `apply()`，浏览器半部为单个原生模块，也没有依赖构建脚本，不需要额外 npm 依赖或编译。运行 `npm test`（或 `node --test tests/client.test.cjs`）可执行测试。

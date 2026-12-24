@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.5.0');
+  assert.equal(manifest.version, '0.5.1');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -73,7 +73,7 @@ test('manifest, patch, locales, and self-contained icon meet the bundle contract
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-context-menu'));
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-layout'));
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar-right'));
-  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.zh.md']) {
+  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.en.md', 'README.zh.md']) {
     assert.ok(manifest.files.includes(file), 'files should list ' + file);
     assert.ok(fs.existsSync(path.join(ROOT, file)), file + ' should exist');
   }

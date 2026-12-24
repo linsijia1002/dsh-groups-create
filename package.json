@@ -1,7 +1,7 @@
 {
   "name": "dsh-groups-create",
-  "version": "0.5.0",
-  "description": "Create named session groups, reorder workspaces by dragging, left-align the conversation and composer, and open a fitting right sidebar beside them without squeezing.",
+  "version": "0.5.1",
+  "description": "在 DSH 侧栏中按工作区分组管理会话，保留原生会话菜单与工作区拖动排序，并支持对话左对齐和右侧栏自适应浮层。",
   "license": "MIT",
   "author": "linsijia1002",
   "homepage": "https://github.com/linsijia1002/dsh-groups-create#readme",
@@ -40,6 +40,7 @@
     "cordis.patch.yml",
     "locale/*.json",
     "README.md",
+    "README.en.md",
     "README.zh.md",
     "icon.svg",
     "LICENSE",
