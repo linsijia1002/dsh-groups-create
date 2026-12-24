@@ -494,14 +494,15 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 /* Keep the main conversation anchored to the start edge instead of centering
-   a narrower column in the middle of a wide window. Asking the shipped width
-   axis for its maximum end reserve moves the transcript, composer card and
-   their shared controls together. The left resize strip collapses because it
-   only fits a centered gutter; the right handle keeps resizing the column
-   from the anchored start edge, and the turn rail hides when its left band
-   is too narrow. */
+   a narrower column in the middle of a wide window. Reserving 10px less than
+   the shipped width axis's maximum leaves that much extra breathing room by
+   the sidebar for both the transcript and composer card. The transcript,
+   composer, status row and scroll range move together. The left resize strip
+   collapses because it only fits a centered gutter; the right handle keeps
+   resizing the column from the anchored start edge, and the turn rail hides
+   when its left band is too narrow. */
 [data-conversation-content][data-conversation-variant="main"][data-content-phase="active"] {
-  --dsh-chat-end-reserve: var(--dsh-chat-end-reserve-max) !important;
+  --dsh-chat-end-reserve: calc(var(--dsh-chat-end-reserve-max) - 10px) !important;
 }
 .dsg-root {
   position: relative;
