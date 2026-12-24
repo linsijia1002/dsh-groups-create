@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.3.0');
+  assert.equal(manifest.version, '0.4.0');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -115,6 +115,12 @@ test('session rows delegate their right-click, Shift+F10, and ellipsis menu to t
   assert.match(source, /\.\.\.menuTrigger/);
   assert.match(source, /className: 'dsg-session-actions'/);
   assert.match(source, /contextMenus/);
+});
+
+test('the active main conversation requests the maximum native end reserve so transcript and composer sit left', () => {
+  assert.ok(source.includes('[data-conversation-content][data-conversation-variant="main"][data-content-phase="active"]'));
+  assert.ok(source.includes('--dsh-chat-end-reserve: var(--dsh-chat-end-reserve-max) !important;'));
+  assert.ok(!source.includes('--dsh-chat-end-reserve-max:'), 'the plugin uses the shipped width axis rather than redefining its formula');
 });
 
 test('apply registers the low-priority occupant and routes injected actions to the live services', async () => {
