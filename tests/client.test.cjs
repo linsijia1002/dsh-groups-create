@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.4.2');
+  assert.equal(manifest.version, '0.5.0');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -71,6 +71,8 @@ test('manifest, patch, locales, and self-contained icon meet the bundle contract
   assert.equal(manifest.exports['./client'], './client.js');
   assert.equal(manifest.exports['./icon'], './icon.svg');
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-context-menu'));
+  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-layout'));
+  assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar-right'));
   for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.zh.md']) {
     assert.ok(manifest.files.includes(file), 'files should list ' + file);
     assert.ok(fs.existsSync(path.join(ROOT, file)), file + ' should exist');
@@ -99,7 +101,7 @@ test('manifest, patch, locales, and self-contained icon meet the bundle contract
 
 test('browser module registers as the sidebar shadow and requires only React', () => {
   assert.equal(definition.id, 'dsh-groups-create');
-  assert.deepEqual([...plugin.inject], ['slots', 'locale', 'uiWorkspace', 'workspaces', 'contextMenus']);
+  assert.deepEqual([...plugin.inject], ['slots', 'locale', 'uiWorkspace', 'workspaces', 'contextMenus', 'layout', 'sidebarRight']);
   assert.equal(typeof plugin.apply, 'function');
   const requires = [...source.matchAll(/require\(['"]([^'"]+)['"]\)/g)].map((match) => match[1]);
   assert.deepEqual(requires, ['react']);
@@ -123,6 +125,78 @@ test('the active main conversation reserves 25px less than the native maximum fo
   assert.ok(!source.includes('--dsh-chat-end-reserve-max:'), 'the plugin uses the shipped width axis rather than redefining its formula');
 });
 
+test('the right sidebar overlays only when its panel fits beside the full transcript column', () => {
+  assert.equal(api.rightbarOverlayFits(1920, 576, 1237), true, '107px remains before the right sidebar');
+  assert.equal(api.rightbarOverlayFits(1920, 864, 1237), false, 'a wide default panel would cover the transcript');
+  assert.equal(api.rightbarOverlayFits(1000, 500, 484), true, '16px safety gap is enough');
+  assert.equal(api.rightbarOverlayFits(1000, 501, 484), false, 'less than 16px falls back to the shipped push');
+});
+
+test('apply wraps the rightbar presentation: fits become overlay, non-fitting and fullscreen stay native, cleanup restores', () => {
+  const previousDocument = globalThis.document;
+  let panelWidth = 576;
+  const presentation = [];
+  const originalMethod = function (track, fullscreen) { presentation.push([track, fullscreen]); };
+  const layout = Object.create({ openRightbar: originalMethod });
+  const rightbarColumn = {};
+  const frame = {
+    hasAttribute(name) { return name === 'data-rightbar-collapsed'; },
+    getBoundingClientRect() { return { right: 1920 }; },
+  };
+  rightbarColumn.parentElement = frame;
+  const column = { getBoundingClientRect() { return { right: 1237 }; } };
+  const panel = {
+    style: { getPropertyValue(name) { return name === '--dsh-sidebar-right-panel-width' ? `${panelWidth}px` : ''; } },
+    closest(selector) {
+      if (selector === '[hidden]') return null;
+      if (selector === '[data-rightbar-col]') return rightbarColumn;
+      return null;
+    },
+    getBoundingClientRect() { return { width: panelWidth }; },
+  };
+  globalThis.document = {
+    querySelectorAll(selector) {
+      return selector === '[data-sidebar-right-panel="push"][data-sidebar-right-open]' ? [panel] : [];
+    },
+    querySelector(selector) {
+      return selector === '[data-conversation-variant="main"] [data-chat-flow]' ? column : null;
+    },
+  };
+  const disposers = [];
+  let rendered;
+  const ctx = {
+    get(name) {
+      if (name === 'locale') return { register() { return () => {}; } };
+      if (name === 'uiWorkspace') return { openSession() {}, startSession() {}, async unarchiveSession() {}, async pickDirectory() { return null; } };
+      if (name === 'workspaces') return { create: async () => ({}), insertBefore: async () => {} };
+      if (name === 'layout') return layout;
+      if (name === 'sidebarRight') return { isExpanded: () => false, isFullscreen: () => false };
+      throw new Error('unexpected service ' + name);
+    },
+    effect(setup) { const disposer = setup(); if (typeof disposer === 'function') disposers.push(disposer); return disposer; },
+    slots: { inject(_key, callback) { callback(); }, register(_options, component) { rendered = component; return () => {}; } },
+  };
+  try {
+    plugin.apply(ctx);
+    assert.equal(typeof rendered, 'function');
+    layout.openRightbar(true, false);
+    assert.deepEqual(presentation.at(-1), [false, false], 'fitting panel becomes an overlay without a grid track');
+    layout.openRightbar(true, false);
+    assert.deepEqual(presentation.at(-1), [false, false], 're-reporting while overlay stays an overlay');
+    panelWidth = 864;
+    layout.openRightbar(true, false);
+    assert.deepEqual(presentation.at(-1), [true, false], 'non-fitting panel falls back to native push');
+    layout.openRightbar(true, true);
+    assert.deepEqual(presentation.at(-1), [true, true], 'fullscreen keeps the native underlay track');
+    assert.equal(presentation.length, 4, 'the wrapper forwards one presentation per report');
+  } finally {
+    for (const dispose of disposers.reverse()) dispose();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+  assert.equal(layout.openRightbar, originalMethod, 'cleanup restores the original prototype method');
+});
+
 test('apply registers the low-priority occupant and routes injected actions to the live services', async () => {
   const calls = [];
   let registration;
@@ -139,11 +213,15 @@ test('apply registers the low-priority occupant and routes injected actions to t
     async create(input) { calls.push(['create', input]); return { workspaceId: 'w9', title: 'picked-project', path: input.path }; },
     async insertBefore(workspaceId, beforeWorkspaceId) { calls.push(['reorder', workspaceId, beforeWorkspaceId]); },
   };
+  const layout = { openRightbar(track, fullscreen) { calls.push(['layout', track, fullscreen]); } };
+  const sidebarRight = { isExpanded: () => false, isFullscreen: () => false };
   const ctx = {
     get(name) {
       if (name === 'locale') return { register(ns, dictionaries) { calls.push(['locale', ns, dictionaries]); return () => {}; } };
       if (name === 'uiWorkspace') return ui;
       if (name === 'workspaces') return workspaces;
+      if (name === 'layout') return layout;
+      if (name === 'sidebarRight') return sidebarRight;
       throw new Error('unexpected service ' + name);
     },
     effect(setup) { const disposer = setup(); if (typeof disposer === 'function') disposers.push(disposer); return disposer; },

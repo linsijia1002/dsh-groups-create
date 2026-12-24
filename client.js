@@ -461,6 +461,14 @@ window.__ModuleLoader__.load({
       return { anchor };
     }
 
+    /**
+     * Whether a normal right sidebar can open over the unused right-hand side
+     * of the left-aligned conversation without covering its transcript.
+     */
+    function rightbarOverlayFits(frameRight, panelWidth, columnRight) {
+      return frameRight - panelWidth - columnRight >= 16;
+    }
+
     function relativeLabel(updatedAt, now, t) {
       const elapsed = Math.max(0, now - updatedAt);
       const minutes = Math.floor(elapsed / 60000);
@@ -2246,7 +2254,7 @@ window.__ModuleLoader__.load({
           : null);
     }
 
-    const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces', 'contextMenus'];
+    const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces', 'contextMenus', 'layout', 'sidebarRight'];
 
     function apply(ctx) {
       const locale = ctx.get('locale');
@@ -2255,6 +2263,108 @@ window.__ModuleLoader__.load({
       ctx.effect(() => () => { alive = false; }, 'session-groups: lifetime');
       const ui = ctx.get('uiWorkspace');
       const workspaces = ctx.get('workspaces');
+      const layout = ctx.get('layout');
+      const sidebarRight = ctx.get('sidebarRight');
+      // The normal right sidebar is a pushing grid track. Because this layout
+      // leaves the active transcript anchored left, a narrow enough sidebar can
+      // open into that unused right-hand space as an overlay instead. Fall
+      // back to the shipped push behavior whenever the transcript would be
+      // covered, the sidebar is fullscreen, or either surface is unavailable.
+      ctx.effect(() => {
+        if (typeof document === 'undefined' || layout === undefined
+          || typeof layout.openRightbar !== 'function') return undefined;
+        const originalOpen = layout.openRightbar;
+        const previousOwn = Object.getOwnPropertyDescriptor(layout, 'openRightbar') || null;
+        let forcedOverlay = false;
+        let frameRequest = null;
+        let resizeObserver = null;
+        const stopWatching = () => {
+          if (resizeObserver !== null) {
+            resizeObserver.disconnect();
+            resizeObserver = null;
+          }
+          if (frameRequest !== null) {
+            globalThis.cancelAnimationFrame(frameRequest);
+            frameRequest = null;
+          }
+        };
+        const visiblePanel = () => {
+          for (const panel of document.querySelectorAll('[data-sidebar-right-panel="push"][data-sidebar-right-open]')) {
+            if (panel.closest('[hidden]') === null) return panel;
+          }
+          return null;
+        };
+        const measure = (panel) => {
+          const frame = panel.closest('[data-rightbar-col]')?.parentElement;
+          const column = document.querySelector('[data-conversation-variant="main"] [data-chat-flow]');
+          if (!frame || !column) return null;
+          const declared = Number.parseFloat(panel.style.getPropertyValue('--dsh-sidebar-right-panel-width'));
+          const panelWidth = Number.isFinite(declared) && declared > 0 ? declared : panel.getBoundingClientRect().width;
+          if (!(panelWidth > 0)) return null;
+          return {
+            frameRight: frame.getBoundingClientRect().right,
+            panelWidth,
+            columnRight: column.getBoundingClientRect().right,
+          };
+        };
+        const watchOverlay = (panel) => {
+          stopWatching();
+          if (typeof globalThis.ResizeObserver !== 'function') return;
+          const column = document.querySelector('[data-conversation-variant="main"] [data-chat-flow]');
+          resizeObserver = new globalThis.ResizeObserver(() => {
+            if (!forcedOverlay || frameRequest !== null) return;
+            frameRequest = globalThis.requestAnimationFrame(() => {
+              frameRequest = null;
+              if (!forcedOverlay) return;
+              if (typeof sidebarRight?.isFullscreen === 'function' && sidebarRight.isFullscreen()) return;
+              const current = visiblePanel();
+              if (!current) return;
+              const geometry = measure(current);
+              if (geometry === null || rightbarOverlayFits(geometry.frameRight, geometry.panelWidth, geometry.columnRight)) return;
+              forcedOverlay = false;
+              stopWatching();
+              originalOpen.call(layout, true, false);
+            });
+          });
+          resizeObserver.observe(panel);
+          if (column) resizeObserver.observe(column);
+        };
+        const openRightbar = function (track, fullscreen) {
+          if (track && !fullscreen) {
+            const panel = visiblePanel();
+            const frame = panel?.closest('[data-rightbar-col]')?.parentElement;
+            // The closed frame (or an existing overlay) gives the transcript
+            // its untouched full-width geometry, which is exactly the state
+            // the overlay keeps. During fullscreen the underlying track is
+            // present, so use the native push for that handoff.
+            if (panel && frame && frame.hasAttribute('data-rightbar-collapsed')) {
+              const geometry = measure(panel);
+              if (geometry !== null && rightbarOverlayFits(geometry.frameRight, geometry.panelWidth, geometry.columnRight)) {
+                forcedOverlay = true;
+                originalOpen.call(this, false, false);
+                watchOverlay(panel);
+                return;
+              }
+            }
+          }
+          forcedOverlay = false;
+          stopWatching();
+          originalOpen.call(this, track, fullscreen);
+        };
+        layout.openRightbar = openRightbar;
+        return () => {
+          stopWatching();
+          if (forcedOverlay && typeof sidebarRight?.isExpanded === 'function'
+            && sidebarRight.isExpanded() && !sidebarRight.isFullscreen()) {
+            forcedOverlay = false;
+            originalOpen.call(layout, true, false);
+          }
+          if (layout.openRightbar === openRightbar) {
+            if (previousOwn !== null) Object.defineProperty(layout, 'openRightbar', previousOwn);
+            else delete layout.openRightbar;
+          }
+        };
+      }, 'session-groups: adaptive rightbar overlay');
       const actions = {
         openSession(sessionId) {
           ui.openSession(sessionId);
@@ -2292,7 +2402,8 @@ window.__ModuleLoader__.load({
         STORAGE_KEY, MAX_NAME, STRAY_KEY, UNGROUPED_KEY, zh, en,
         emptyData, normalizeData, addGroup, renameGroup, removeGroup, assignSession,
         toggleGroupCollapsed, setWorkspaceCollapsed, setUngroupedCollapsed, setShowArchived,
-        findCurrentSessionId, partitionGroupedSessions, computeStraySessions, workspaceReorderAnchor, relativeLabel,
+        findCurrentSessionId, partitionGroupedSessions, computeStraySessions, workspaceReorderAnchor,
+        rightbarOverlayFits, relativeLabel,
       },
     };
   },
