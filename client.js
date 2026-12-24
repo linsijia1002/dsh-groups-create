@@ -496,8 +496,10 @@ window.__ModuleLoader__.load({
 /* Keep the main conversation anchored to the start edge instead of centering
    a narrower column in the middle of a wide window. Asking the shipped width
    axis for its maximum end reserve moves the transcript, composer card and
-   their shared controls together, while also disabling the width handles and
-   turn rail that only suit a centered column. */
+   their shared controls together. The left resize strip collapses because it
+   only fits a centered gutter; the right handle keeps resizing the column
+   from the anchored start edge, and the turn rail hides when its left band
+   is too narrow. */
 [data-conversation-content][data-conversation-variant="main"][data-content-phase="active"] {
   --dsh-chat-end-reserve: var(--dsh-chat-end-reserve-max) !important;
 }
