@@ -494,7 +494,7 @@ window.__ModuleLoader__.load({
 
     const CSS = `
 /* Keep the main conversation anchored to the start edge instead of centering
-   a narrower column in the middle of a wide window. Reserving 10px less than
+   a narrower column in the middle of a wide window. Reserving 25px less than
    the shipped width axis's maximum leaves that much extra breathing room by
    the sidebar for both the transcript and composer card. The transcript,
    composer, status row and scroll range move together. The left resize strip
@@ -502,7 +502,7 @@ window.__ModuleLoader__.load({
    resizing the column from the anchored start edge, and the turn rail hides
    when its left band is too narrow. */
 [data-conversation-content][data-conversation-variant="main"][data-content-phase="active"] {
-  --dsh-chat-end-reserve: calc(var(--dsh-chat-end-reserve-max) - 10px) !important;
+  --dsh-chat-end-reserve: calc(var(--dsh-chat-end-reserve-max) - 25px) !important;
 }
 .dsg-root {
   position: relative;

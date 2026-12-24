@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.4.1');
+  assert.equal(manifest.version, '0.4.2');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -117,9 +117,9 @@ test('session rows delegate their right-click, Shift+F10, and ellipsis menu to t
   assert.match(source, /contextMenus/);
 });
 
-test('the active main conversation reserves 10px less than the native maximum for extra breathing room on the left', () => {
+test('the active main conversation reserves 25px less than the native maximum for extra breathing room on the left', () => {
   assert.ok(source.includes('[data-conversation-content][data-conversation-variant="main"][data-content-phase="active"]'));
-  assert.ok(source.includes('--dsh-chat-end-reserve: calc(var(--dsh-chat-end-reserve-max) - 10px) !important;'));
+  assert.ok(source.includes('--dsh-chat-end-reserve: calc(var(--dsh-chat-end-reserve-max) - 25px) !important;'));
   assert.ok(!source.includes('--dsh-chat-end-reserve-max:'), 'the plugin uses the shipped width axis rather than redefining its formula');
 });
 

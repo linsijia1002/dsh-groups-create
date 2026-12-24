@@ -1,6 +1,6 @@
 {
   "name": "dsh-groups-create",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Create named session groups inside each DSH workspace, reorder workspaces by dragging their headers, and left-align the active conversation and composer.",
   "license": "MIT",
   "author": "linsijia1002",
