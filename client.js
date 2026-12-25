@@ -333,6 +333,68 @@ window.__ModuleLoader__.load({
       return { ...data, showArchived: show };
     }
 
+    /** Snapshot of known running flags, used to spot true -> false completions. */
+    function runningStates(statuses) {
+      const next = new Map();
+      if (!statuses || typeof statuses.entries !== 'function') return next;
+      for (const [sessionId, status] of statuses) {
+        if (status && status.running !== undefined) next.set(sessionId, status.running === true);
+      }
+      return next;
+    }
+
+    /**
+     * Sessions that stopped running since the previous snapshot. A stop while
+     * an approval/question is pending is a pause, not a completed task, so it
+     * must not reveal the group early. The caller supplies the first snapshot
+     * as `previous = null` to establish a baseline without revealing anything.
+     */
+    function completedSessionIds(previous, statuses, archivedSessionIds) {
+      if (!previous || !statuses || typeof statuses.entries !== 'function') return [];
+      const archived = new Set(archivedSessionIds || []);
+      const completed = [];
+      for (const [sessionId, status] of statuses) {
+        if (!status || archived.has(sessionId)) continue;
+        if (previous.get(sessionId) === true && status.running === false && !status.pendingInteraction) {
+          completed.push(sessionId);
+        }
+      }
+      return completed;
+    }
+
+    /**
+     * Reveal only the buckets hidden because of a fold: the session's group
+     * became uncollapsed and its workspace was opened. Ungrouped sessions
+     * (and the synthetic stray list) are handled the same way. Other groups
+     * and unrelated workspaces are untouched, and no new group is created.
+     */
+    function revealCompletedSessions(data, completedIds, workspaces, archivedSessionIds) {
+      if (!Array.isArray(completedIds) || completedIds.length === 0) return data;
+      const archived = new Set(archivedSessionIds || []);
+      const items = Array.isArray(workspaces) ? workspaces : [];
+      let next = data;
+      for (const sessionId of new Set(completedIds)) {
+        if (archived.has(sessionId)) continue;
+        const workspace = items.find((item) => Array.isArray(item.sessionIds) && item.sessionIds.includes(sessionId));
+        const workspaceId = workspace ? workspace.workspaceId : STRAY_KEY;
+        const groups = getGroups(next, workspaceId);
+        const assignedGroup = groups.find((group) => group.id === next.assignments[sessionId]);
+        if (assignedGroup && assignedGroup.collapsed === true) {
+          next = {
+            ...next,
+            groupsByWorkspace: {
+              ...next.groupsByWorkspace,
+              [workspaceId]: groups.map((group) => group.id === assignedGroup.id ? { ...group, collapsed: false } : group),
+            },
+          };
+        } else if (!assignedGroup && workspaceId !== STRAY_KEY) {
+          next = setUngroupedCollapsed(next, workspaceId, false);
+        }
+        next = setWorkspaceCollapsed(next, workspaceId, false);
+      }
+      return next;
+    }
+
     // ---------------------------------------------------------------------
     // Pure session-list projection helpers.
     // ---------------------------------------------------------------------
@@ -1506,6 +1568,8 @@ window.__ModuleLoader__.load({
       const previousEditorRef = useRef(null);
       const previousConfirmRef = useRef(null);
       const previousSearchOpenRef = useRef(false);
+      const previousRunningRef = useRef(null);
+      const pendingRevealRef = useRef([]);
 
       useEffect(() => {
         const timer = globalThis.setInterval(() => { setNow(Date.now()); }, 30000);
@@ -1643,6 +1707,24 @@ window.__ModuleLoader__.load({
       const totalShown = models.reduce((total, model) => total + model.total, 0) + straySessions.length;
       const ready = workspaceSnapshot.phase === 'ready' && list.phase === 'ready';
       const archivedCount = archivedIds.length;
+
+      // A task that was running when the status snapshot was taken and has
+      // stopped now is finished. If its group/workspace/bucket was folded,
+      // open that path automatically so the finished result (and its green
+      // unread or red failure dot) becomes visible in the sidebar. Paused
+      // approval/question states are excluded by completedSessionIds.
+      useEffect(() => {
+        const previous = previousRunningRef.current;
+        const completed = completedSessionIds(previous, statuses, archivedIds);
+        previousRunningRef.current = runningStates(statuses);
+        if (completed.length > 0) pendingRevealRef.current.push(...completed);
+        if (!ready || pendingRevealRef.current.length === 0) return;
+        const completedIds = [...new Set(pendingRevealRef.current)];
+        pendingRevealRef.current = [];
+        setData((previousData) => revealCompletedSessions(
+          previousData, completedIds, workspaceSnapshot.items, archivedIds,
+        ));
+      }, [statuses, ready, workspaceSnapshot.items, archivedIds]);
 
       const openSearch = () => {
         assignOriginRef.current = null;
@@ -2402,6 +2484,7 @@ window.__ModuleLoader__.load({
         STORAGE_KEY, MAX_NAME, STRAY_KEY, UNGROUPED_KEY, zh, en,
         emptyData, normalizeData, addGroup, renameGroup, removeGroup, assignSession,
         toggleGroupCollapsed, setWorkspaceCollapsed, setUngroupedCollapsed, setShowArchived,
+        runningStates, completedSessionIds, revealCompletedSessions,
         findCurrentSessionId, partitionGroupedSessions, computeStraySessions, workspaceReorderAnchor,
         rightbarOverlayFits, relativeLabel,
       },

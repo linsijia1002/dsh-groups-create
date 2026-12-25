@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.5.1');
+  assert.equal(manifest.version, '0.6.0');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -573,4 +573,71 @@ test('relative time labels cover the unit boundaries and both languages', () => 
     assert.equal(api.relativeLabel(time, now, tZh), zh);
   }
   assert.equal(api.relativeLabel(now + 100000, now, tEh), 'now', 'clock skew never shows a negative age');
+});
+
+test('completion detection catches only true -> false running transitions that are not waiting for user input', () => {
+  const state = (running, extra) => ({
+    running, pendingInteraction: undefined, completionUnread: true, completionFailed: false, ...(extra || {}),
+  });
+  const previous = api.runningStates(new Map([
+    ['run', state(true)], ['failed', state(true)], ['paused', state(true)], ['restart', state(false)],
+    ['idle', state(false)], ['archived', state(true)], ['unknown', state(undefined)],
+  ]));
+  assert.deepEqual([...previous], [
+    ['run', true], ['failed', true], ['paused', true], ['restart', false], ['idle', false], ['archived', true],
+  ], 'unknown running values are not treated as stopped');
+  const current = new Map([
+    ['run', state(false)],
+    ['failed', state(false, { completionFailed: true })],
+    ['paused', state(false, { pendingInteraction: { kind: 'approval' } })],
+    ['restart', state(true)],
+    ['idle', state(false, { completionUnread: false })],
+    ['archived', state(false)],
+    ['new', state(false)],
+  ]);
+  assert.deepEqual(api.completedSessionIds(previous, current, ['archived']), ['run', 'failed']);
+  assert.deepEqual(api.completedSessionIds(null, current, []), [], 'the first snapshot is only a baseline');
+  assert.deepEqual(api.completedSessionIds(previous, null, []), []);
+  assert.deepEqual(api.completedSessionIds(previous, current, ['archived', 'run', 'failed']), [], 'archived completions stay hidden');
+  assert.deepEqual([...api.runningStates(null)], []);
+});
+
+test('a completed running session opens only its own folded group and workspace path', () => {
+  let data = api.emptyData();
+  data = api.addGroup(data, 'ws1', '正在进行', 'g1').data;
+  data = api.addGroup(data, 'ws1', '其他', 'g2').data;
+  data = api.assignSession(data, 's1', 'g1');
+  data = api.assignSession(data, 's2', 'g2');
+  data = api.toggleGroupCollapsed(data, 'ws1', 'g1');
+  data = api.toggleGroupCollapsed(data, 'ws1', 'g2');
+  data = api.setWorkspaceCollapsed(data, 'ws1', true);
+  data = api.setUngroupedCollapsed(data, 'ws1', true);
+  const workspaces = [{ workspaceId: 'ws1', sessionIds: ['s1', 's2', 's3'] }];
+  const before = JSON.stringify(data);
+  const next = api.revealCompletedSessions(data, ['s1'], workspaces, []);
+  assert.equal(JSON.stringify(data), before, 'the previous grouping snapshot is not mutated');
+  assert.equal(next.groupsByWorkspace.ws1.find(group => group.id === 'g1').collapsed, false);
+  assert.equal(next.groupsByWorkspace.ws1.find(group => group.id === 'g2').collapsed, true, 'other groups stay folded');
+  assert.equal(next.collapsedWorkspaces.ws1, undefined, 'the containing workspace opens so the group is actually visible');
+  assert.equal(next.collapsedUngrouped.ws1, true, 'an unrelated ungrouped bucket stays folded');
+  const restored = api.revealCompletedSessions(next, ['s2'], workspaces, []);
+  assert.equal(restored.groupsByWorkspace.ws1.find(group => group.id === 'g2').collapsed, false);
+  assert.equal(api.revealCompletedSessions(next, [], workspaces, []), next);
+});
+
+test('completed ungrouped sessions reveal their bucket, stray sessions reveal the synthetic list, archived sessions do not', () => {
+  let data = api.emptyData();
+  data = api.setWorkspaceCollapsed(data, 'ws1', true);
+  data = api.setUngroupedCollapsed(data, 'ws1', true);
+  const workspaces = [{ workspaceId: 'ws1', sessionIds: ['s1'] }];
+  const ungrouped = api.revealCompletedSessions(data, ['s1'], workspaces, []);
+  assert.equal(ungrouped.collapsedWorkspaces.ws1, undefined);
+  assert.equal(ungrouped.collapsedUngrouped.ws1, undefined);
+  const strayData = api.setWorkspaceCollapsed(data, api.STRAY_KEY, true);
+  const stray = api.revealCompletedSessions(strayData, ['stray1'], workspaces, []);
+  assert.equal(stray.collapsedWorkspaces[api.STRAY_KEY], undefined);
+  assert.equal(stray.collapsedUngrouped.ws1, true, 'an unrelated ungrouped bucket is untouched');
+  const archived = api.revealCompletedSessions(ungrouped, ['s1'], workspaces, ['s1']);
+  assert.equal(archived, ungrouped, 'archived completions do not reopen intentionally hidden sessions');
+  assert.equal(api.revealCompletedSessions(data, ['s1'], workspaces, ['s1']), data);
 });
