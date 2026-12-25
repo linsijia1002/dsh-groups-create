@@ -2359,6 +2359,8 @@ window.__ModuleLoader__.load({
         const previousOwn = Object.getOwnPropertyDescriptor(layout, 'openRightbar') || null;
         let forcedOverlay = false;
         let frameRequest = null;
+        let verifyRequest = null;
+        let verifyDeadline = 0;
         let resizeObserver = null;
         const stopWatching = () => {
           if (resizeObserver !== null) {
@@ -2369,6 +2371,11 @@ window.__ModuleLoader__.load({
             globalThis.cancelAnimationFrame(frameRequest);
             frameRequest = null;
           }
+          if (verifyRequest !== null) {
+            globalThis.cancelAnimationFrame(verifyRequest);
+            verifyRequest = null;
+          }
+          verifyDeadline = 0;
         };
         const visiblePanel = () => {
           for (const panel of document.querySelectorAll('[data-sidebar-right-panel="push"][data-sidebar-right-open]')) {
@@ -2380,14 +2387,26 @@ window.__ModuleLoader__.load({
           const frame = panel.closest('[data-rightbar-col]')?.parentElement;
           const column = document.querySelector('[data-conversation-variant="main"] [data-chat-flow]');
           if (!frame || !column) return null;
+          const frameRect = frame.getBoundingClientRect();
+          const columnRect = column.getBoundingClientRect();
+          if (!(frameRect.width > 0) || !(columnRect.width > 0)) return null;
           const declared = Number.parseFloat(panel.style.getPropertyValue('--dsh-sidebar-right-panel-width'));
           const panelWidth = Number.isFinite(declared) && declared > 0 ? declared : panel.getBoundingClientRect().width;
           if (!(panelWidth > 0)) return null;
           return {
-            frameRight: frame.getBoundingClientRect().right,
+            frameRight: frameRect.right,
             panelWidth,
-            columnRight: column.getBoundingClientRect().right,
+            columnRight: columnRect.right,
           };
+        };
+        const conversationMounted = () => document.querySelector(
+          '[data-conversation-content][data-conversation-variant="main"]',
+        ) !== null;
+        const revertToNative = () => {
+          if (!forcedOverlay) return;
+          forcedOverlay = false;
+          stopWatching();
+          originalOpen.call(layout, true, false);
         };
         const watchOverlay = (panel) => {
           stopWatching();
@@ -2402,7 +2421,11 @@ window.__ModuleLoader__.load({
               const current = visiblePanel();
               if (!current) return;
               const geometry = measure(current);
-              if (geometry === null || rightbarOverlayFits(geometry.frameRight, geometry.panelWidth, geometry.columnRight)) return;
+              if (geometry === null) {
+                verifyOverlay(current);
+                return;
+              }
+              if (rightbarOverlayFits(geometry.frameRight, geometry.panelWidth, geometry.columnRight)) return;
               forcedOverlay = false;
               stopWatching();
               originalOpen.call(layout, true, false);
@@ -2411,20 +2434,86 @@ window.__ModuleLoader__.load({
           resizeObserver.observe(panel);
           if (column) resizeObserver.observe(column);
         };
+        /**
+         * Switching Sessions replaces the conversation DOM. The rightbar's
+         * presentation effect can run before the new chat-flow exists, so a
+         * single synchronous measurement is not enough: keep the optimistic
+         * overlay until the next real geometry is available, then either keep
+         * it or restore the native push if it would cover the transcript.
+         */
+        const verifyOverlay = (panel) => {
+          if (verifyRequest !== null) {
+            globalThis.cancelAnimationFrame(verifyRequest);
+            verifyRequest = null;
+          }
+          verifyDeadline = Date.now() + 15000;
+          const check = () => {
+            verifyRequest = null;
+            if (!forcedOverlay) return;
+            const current = visiblePanel();
+            if (!current) {
+              forcedOverlay = false;
+              stopWatching();
+              return;
+            }
+            if (!conversationMounted()) {
+              revertToNative();
+              return;
+            }
+            const frame = current.closest('[data-rightbar-col]')?.parentElement;
+            if (!frame || !frame.hasAttribute('data-rightbar-collapsed')) {
+              if (Date.now() < verifyDeadline) {
+                verifyRequest = globalThis.requestAnimationFrame(check);
+                return;
+              }
+              revertToNative();
+              return;
+            }
+            const geometry = measure(current);
+            if (geometry === null) {
+              if (Date.now() < verifyDeadline) {
+                verifyRequest = globalThis.requestAnimationFrame(check);
+                return;
+              }
+              revertToNative();
+              return;
+            }
+            if (rightbarOverlayFits(geometry.frameRight, geometry.panelWidth, geometry.columnRight)) {
+              watchOverlay(current);
+              return;
+            }
+            revertToNative();
+          };
+          verifyRequest = globalThis.requestAnimationFrame(check);
+        };
         const openRightbar = function (track, fullscreen) {
           if (track && !fullscreen) {
             const panel = visiblePanel();
             const frame = panel?.closest('[data-rightbar-col]')?.parentElement;
-            // The closed frame (or an existing overlay) gives the transcript
-            // its untouched full-width geometry, which is exactly the state
-            // the overlay keeps. During fullscreen the underlying track is
-            // present, so use the native push for that handoff.
-            if (panel && frame && frame.hasAttribute('data-rightbar-collapsed')) {
-              const geometry = measure(panel);
-              if (geometry !== null && rightbarOverlayFits(geometry.frameRight, geometry.panelWidth, geometry.columnRight)) {
+            if (panel && frame) {
+              if (frame.hasAttribute('data-rightbar-collapsed')) {
+                const geometry = measure(panel);
+                if (geometry !== null && rightbarOverlayFits(geometry.frameRight, geometry.panelWidth, geometry.columnRight)) {
+                  forcedOverlay = true;
+                  originalOpen.call(this, false, false);
+                  watchOverlay(panel);
+                  return;
+                }
+                if (geometry === null && conversationMounted()) {
+                  // The new session's transcript is still mounting. Show the
+                  // overlay now and verify the real column geometry next frame.
+                  forcedOverlay = true;
+                  originalOpen.call(this, false, false);
+                  verifyOverlay(panel);
+                  return;
+                }
+              } else if (conversationMounted()) {
+                // A previous session may have fallen back to the native push.
+                // Try the full-width overlay briefly and measure the reflowed
+                // column; revert on the next frame when it would overlap.
                 forcedOverlay = true;
                 originalOpen.call(this, false, false);
-                watchOverlay(panel);
+                verifyOverlay(panel);
                 return;
               }
             }

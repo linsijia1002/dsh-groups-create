@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.6.0');
+  assert.equal(manifest.version, '0.6.1');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -141,10 +141,10 @@ test('apply wraps the rightbar presentation: fits become overlay, non-fitting an
   const rightbarColumn = {};
   const frame = {
     hasAttribute(name) { return name === 'data-rightbar-collapsed'; },
-    getBoundingClientRect() { return { right: 1920 }; },
+    getBoundingClientRect() { return { right: 1920, width: 1920 }; },
   };
   rightbarColumn.parentElement = frame;
-  const column = { getBoundingClientRect() { return { right: 1237 }; } };
+  const column = { getBoundingClientRect() { return { right: 1237, width: 880 }; } };
   const panel = {
     style: { getPropertyValue(name) { return name === '--dsh-sidebar-right-panel-width' ? `${panelWidth}px` : ''; } },
     closest(selector) {
@@ -640,4 +640,116 @@ test('completed ungrouped sessions reveal their bucket, stray sessions reveal th
   const archived = api.revealCompletedSessions(ungrouped, ['s1'], workspaces, ['s1']);
   assert.equal(archived, ungrouped, 'archived completions do not reopen intentionally hidden sessions');
   assert.equal(api.revealCompletedSessions(data, ['s1'], workspaces, ['s1']), data);
+});
+
+test('rightbar overlay survives a session switch whose transcript geometry appears later, and retries from a native-pushed frame', () => {
+  const previousDocument = globalThis.document;
+  const previousRaf = globalThis.requestAnimationFrame;
+  const previousCancel = globalThis.cancelAnimationFrame;
+  let nextId = 1;
+  let queued = new Map();
+  globalThis.requestAnimationFrame = (callback) => { const id = nextId++; queued.set(id, callback); return id; };
+  globalThis.cancelAnimationFrame = (id) => { queued.delete(id); };
+  const runFrame = () => { const callbacks = [...queued.values()]; queued = new Map(); for (const callback of callbacks) callback(Date.now()); };
+  const runScenario = (options) => {
+    const calls = [];
+    const frame = {
+      hasAttribute(name) { return name === 'data-rightbar-collapsed' && frame.collapsed; },
+      getBoundingClientRect() { return { right: 1920, width: 1920 }; },
+      collapsed: options.collapsed,
+    };
+    const rightbarColumn = { parentElement: frame };
+    let columnWidth = options.columnWidth;
+    const column = { getBoundingClientRect() { return { right: columnWidth > 0 ? 1237 : 0, width: columnWidth }; } };
+    const panelWidth = options.panelWidth || 576;
+    const panel = {
+      style: { getPropertyValue(name) { return name === '--dsh-sidebar-right-panel-width' ? `${panelWidth}px` : ''; } },
+      closest(selector) {
+        if (selector === '[hidden]' || selector === '[data-rightbar-col]') return selector === '[hidden]' ? null : rightbarColumn;
+        return null;
+      },
+      getBoundingClientRect() { return { width: panelWidth }; },
+    };
+    globalThis.document = {
+      querySelectorAll(selector) {
+        return selector === '[data-sidebar-right-panel="push"][data-sidebar-right-open]' ? [panel] : [];
+      },
+      querySelector(selector) {
+        if (selector === '[data-conversation-variant="main"] [data-chat-flow]') return column;
+        if (selector === '[data-conversation-content][data-conversation-variant="main"]') return {};
+        return null;
+      },
+    };
+    const originalMethod = function (track, fullscreen) {
+      calls.push([track, fullscreen]);
+      frame.collapsed = !track;
+      if (options.autoGeometry) columnWidth = track ? 680 : 880;
+    };
+    const layout = Object.create({ openRightbar: originalMethod });
+    const disposers = [];
+    plugin.apply({
+      get(name) {
+        if (name === 'locale') return { register() { return () => {}; } };
+        if (name === 'uiWorkspace') return { openSession() {}, startSession() {}, async unarchiveSession() {}, async pickDirectory() { return null; } };
+        if (name === 'workspaces') return { create: async () => ({}), insertBefore: async () => {} };
+        if (name === 'layout') return layout;
+        if (name === 'sidebarRight') return { isExpanded: () => true, isFullscreen: () => false };
+        throw new Error('unexpected service ' + name);
+      },
+      effect(setup) { const dispose = setup(); if (typeof dispose === 'function') disposers.push(dispose); return dispose; },
+      slots: { inject(_key, callback) { callback(); }, register() { return () => {}; } },
+    });
+    return { calls, frame, layout, runFrame, cleanup: () => { for (const dispose of disposers.reverse()) dispose(); } };
+  };
+  try {
+    // A. Returning from another session: the panel reports before chat-flow has real size.
+    const later = runScenario({ collapsed: true, columnWidth: 0 });
+    try {
+      later.layout.openRightbar(true, false);
+      assert.deepEqual(later.calls, [[false, false]], 'the overlay is kept optimistically while geometry is pending');
+      assert.equal(queued.size, 1);
+      later.runFrame();
+      assert.deepEqual(later.calls, [[false, false]], 'an empty/still-mounted column does not trigger a premature native fallback');
+      assert.equal(queued.size, 1, 'the geometry check retries on the next frame');
+      // Now the switched-in conversation has mounted; its full-width geometry fits.
+      assert.equal(later.frame.collapsed, true);
+      const columnWidthNode = globalThis.document.querySelector('[data-conversation-variant="main"] [data-chat-flow]');
+      const originalRect = columnWidthNode.getBoundingClientRect;
+      columnWidthNode.getBoundingClientRect = () => ({ right: 1237, width: 880 });
+      assert.equal(originalRect.call(columnWidthNode).width, 0);
+      later.runFrame();
+      assert.deepEqual(later.calls, [[false, false]], 'the verified fitting overlay stays without a native report');
+    } finally { later.cleanup(); }
+
+    // B. The previous session had already fallen back to the native push. A new report tries overlay again.
+    const retry = runScenario({ collapsed: false, columnWidth: 680, autoGeometry: true });
+    try {
+      retry.layout.openRightbar(true, false);
+      assert.deepEqual(retry.calls, [[false, false]], 'a native-pushed frame is trial-reflowed as overlay');
+      assert.equal(retry.frame.collapsed, true);
+      retry.runFrame();
+      assert.deepEqual(retry.calls, [[false, false]], 'it stays overlay because the measured full-width column fits');
+    } finally { retry.cleanup(); }
+
+    // C. If the trial reflow really would cover content, the native push is restored.
+    const wide = runScenario({ collapsed: false, columnWidth: 680, panelWidth: 1000, autoGeometry: true });
+    try {
+      wide.layout.openRightbar(true, false);
+      assert.deepEqual(wide.calls, [[false, false]]);
+      // Simulate a column whose right edge still overlaps a 1000px panel at x=920.
+      const columnNode = globalThis.document.querySelector('[data-conversation-variant="main"] [data-chat-flow]');
+      const originalFn = wide.layout.openRightbar;
+      void originalFn;
+      assert.equal(typeof columnNode.getBoundingClientRect, 'function');
+      // Panel width 1000 but the trial autoGeometry column still reaches 1237: not a fit.
+      wide.runFrame();
+      assert.deepEqual(wide.calls, [[false, false], [true, false]], 'non-fitting trial reverts to the shipped push');
+      assert.equal(wide.frame.collapsed, false);
+    } finally { wide.cleanup(); }
+  } finally {
+    globalThis.requestAnimationFrame = previousRaf;
+    globalThis.cancelAnimationFrame = previousCancel;
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
 });
