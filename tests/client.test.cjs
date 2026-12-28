@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.6.1');
+  assert.equal(manifest.version, '0.6.2');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -73,7 +73,7 @@ test('manifest, patch, locales, and self-contained icon meet the bundle contract
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-context-menu'));
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-layout'));
   assert.ok(manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-sidebar-right'));
-  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.en.md', 'README.zh.md']) {
+  for (const file of ['index.js', 'client.js', 'cordis.patch.yml', 'icon.svg', 'README.md', 'README.en.md', 'README.zh.md', 'docs', 'screenshots.json']) {
     assert.ok(manifest.files.includes(file), 'files should list ' + file);
     assert.ok(fs.existsSync(path.join(ROOT, file)), file + ' should exist');
   }
@@ -86,8 +86,27 @@ test('manifest, patch, locales, and self-contained icon meet the bundle contract
     const json = JSON.parse(fs.readFileSync(path.join(ROOT, 'locale', locale + '.json'), 'utf8'));
     assert.ok(json.meta.title.length > 0);
     assert.ok(json.meta.description.length > 30);
-    assert.equal(json.meta.detail, undefined, 'this bundle uses the README fallback, not a detail image');
+    assert.equal(json.meta.detail, `docs/DETAIL.${locale}.md`, 'each locale points at its detail document');
+    const detailPath = path.join(ROOT, json.meta.detail);
+    assert.ok(fs.existsSync(detailPath), 'the declared detail document exists');
+    const detail = fs.readFileSync(detailPath, 'utf8').trim();
+    assert.equal(detail.split('\n').length, 1, 'the bundle detail document is exactly one image line');
+    const match = /^!\[([^\]]+)\]\(([^)]+)\)$/.exec(detail);
+    assert.ok(match && match[1].length > 8, 'the detail image has meaningful alt text');
+    assert.equal(match[2], 'screenshot-1.png');
+    const imagePath = path.join(ROOT, 'docs', match[2]);
+    assert.ok(fs.existsSync(imagePath), 'the localized detail image sits beside its document');
+    const image = fs.readFileSync(imagePath);
+    assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'the feature image is a PNG');
+    assert.ok(image.length > 256 && image.length <= 5 * 1024 * 1024);
+    assert.ok(fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8').includes('](docs/screenshot-1.png)'));
   }
+  const screenshots = JSON.parse(fs.readFileSync(path.join(ROOT, 'screenshots.json'), 'utf8'));
+  const screenshotPaths = Array.isArray(screenshots) ? screenshots : screenshots.screenshots;
+  assert.equal(screenshotPaths.length, 1, 'the market declares one curated screenshot');
+  assert.equal(screenshotPaths[0], 'docs/screenshot-1.png');
+  assert.ok(!screenshotPaths[0].startsWith('/') && !screenshotPaths[0].split('/').includes('..'));
+  assert.ok(fs.existsSync(path.join(ROOT, screenshotPaths[0])));
   const zhMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'locale', 'zh.json'), 'utf8'));
   assert.equal(zhMeta.meta.title, '会话分组');
 
