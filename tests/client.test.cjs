@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.6.2');
+  assert.equal(manifest.version, '0.6.3');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -231,7 +231,9 @@ test('apply registers the low-priority occupant and routes injected actions to t
   const workspaces = {
     async create(input) { calls.push(['create', input]); return { workspaceId: 'w9', title: 'picked-project', path: input.path }; },
     async insertBefore(workspaceId, beforeWorkspaceId) { calls.push(['reorder', workspaceId, beforeWorkspaceId]); },
+    async delete(workspaceId) { calls.push(['deleteWorkspace', workspaceId]); },
   };
+  const menuRegistrations = [];
   const layout = { openRightbar(track, fullscreen) { calls.push(['layout', track, fullscreen]); } };
   const sidebarRight = { isExpanded: () => false, isFullscreen: () => false };
   const ctx = {
@@ -244,6 +246,7 @@ test('apply registers the low-priority occupant and routes injected actions to t
       throw new Error('unexpected service ' + name);
     },
     effect(setup) { const disposer = setup(); if (typeof disposer === 'function') disposers.push(disposer); return disposer; },
+    contextMenus: { register(contribution) { menuRegistrations.push(contribution); return () => {}; } },
     slots: {
       inject(key, callback) { assert.equal(key, 'sidebar.workspaces'); callback(); },
       register(options, render) { registration = options; component = render; return () => {}; },
@@ -265,11 +268,25 @@ test('apply registers the low-priority occupant and routes injected actions to t
   actions.startSession('w1');
   await actions.unarchiveSession('s1');
   await actions.insertWorkspaceBefore('w1', 'w0');
+  await actions.deleteWorkspace('w1');
   const added = await actions.addWorkspace();
   assert.deepEqual(added, { workspaceId: 'w9', title: 'picked-project' });
-  assert.deepEqual(calls.filter((entry) => ['open', 'start', 'unarchive', 'reorder', 'create'].includes(entry[0])), [
-    ['open', 's1'], ['start', 'w1'], ['unarchive', 's1'], ['reorder', 'w1', 'w0'], ['create', { path: '/picked/project' }], ['start', 'w9'],
+  assert.deepEqual(calls.filter((entry) => ['open', 'start', 'unarchive', 'reorder', 'create', 'deleteWorkspace'].includes(entry[0])), [
+    ['open', 's1'], ['start', 'w1'], ['unarchive', 's1'], ['reorder', 'w1', 'w0'], ['deleteWorkspace', 'w1'], ['create', { path: '/picked/project' }], ['start', 'w9'],
   ]);
+  assert.equal(menuRegistrations.length, 1);
+  assert.equal(menuRegistrations[0].target, 'sessionGroupsWorkspace');
+  const menu = menuRegistrations[0].resolve({ workspaceId: 'w1', displayTitle: '项目一' });
+  assert.equal(menu.length, 1);
+  assert.equal(menu[0].danger, true);
+  assert.equal(menu[0].label, api.zh['workspace.menuDelete']);
+  const receivedActions = [];
+  const unsubscribe = actions.subscribeWorkspaceActions((action) => { receivedActions.push(action); });
+  menu[0].run();
+  assert.deepEqual(receivedActions, [{ action: 'delete', workspaceId: 'w1', displayTitle: '项目一' }]);
+  unsubscribe();
+  menu[0].run();
+  assert.equal(receivedActions.length, 1, 'a removed sidebar no longer receives delete requests');
   nextPath = null;
   assert.equal(await actions.addWorkspace(), null, 'cancelled directory picking creates nothing');
   for (const dispose of disposers.reverse()) dispose();

@@ -31,6 +31,11 @@ window.__ModuleLoader__.load({
       'workspace.added': '已添加工作区“{name}”',
       'workspace.addError': '添加工作区失败：{message}',
       'workspace.reorderError': '调整工作区顺序失败：{message}',
+      'workspace.menuDelete': '删除工作区…',
+      'workspace.deleteConfirm': '将把“{name}”从工作区列表中移除。文件夹与会话记录会保留，其会话将显示在“未分组”下。',
+      'workspace.deleting': '正在删除工作区…',
+      'workspace.deleted': '已从工作区列表移除“{name}”',
+      'workspace.deleteError': '删除工作区失败：{message}',
       'workspace.defaultName': '默认工作区',
       'workspace.unknown': '未命名工作区',
       'workspace.newSession': '新建会话',
@@ -96,6 +101,11 @@ window.__ModuleLoader__.load({
       'workspace.added': 'Workspace “{name}” added',
       'workspace.addError': 'Could not add workspace: {message}',
       'workspace.reorderError': 'Could not reorder workspaces: {message}',
+      'workspace.menuDelete': 'Delete workspace…',
+      'workspace.deleteConfirm': 'This removes “{name}” from the workspace list. The folder and session logs will be kept. Its sessions will appear under Ungrouped.',
+      'workspace.deleting': 'Deleting workspace…',
+      'workspace.deleted': 'Removed “{name}” from the workspace list',
+      'workspace.deleteError': 'Could not delete workspace: {message}',
       'workspace.defaultName': 'Default workspace',
       'workspace.unknown': 'Untitled workspace',
       'workspace.newSession': 'New session',
@@ -1536,6 +1546,7 @@ window.__ModuleLoader__.load({
         wide, expandSidebar, useSectionScroller, useSessions, useWorkspaces,
         useSessionStatus, usePanelInfo, t, addWorkspace, openSession, startSession, unarchiveSession,
         useContextMenu, renderFactorySlot, insertWorkspaceBefore,
+        subscribeWorkspaceActions, deleteWorkspace,
       } = props;
       const list = useSessions((snapshot) => snapshot);
       const workspaceSnapshot = useWorkspaces((snapshot) => snapshot);
@@ -1549,6 +1560,8 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = useState('');
       const [editor, setEditor] = useState(null);
       const [confirmDelete, setConfirmDelete] = useState(null);
+      const [workspaceDelete, setWorkspaceDelete] = useState(null);
+      const [deletingWorkspace, setDeletingWorkspace] = useState(false);
       const [assigning, setAssigning] = useState(null);
       const [notice, setNotice] = useState(null);
       const [adding, setAdding] = useState(false);
@@ -1570,6 +1583,16 @@ window.__ModuleLoader__.load({
       const previousSearchOpenRef = useRef(false);
       const previousRunningRef = useRef(null);
       const pendingRevealRef = useRef([]);
+      const workspaceMenuBindings = typeof useContextMenu === 'function' ? useContextMenu() : null;
+
+      useEffect(() => {
+        if (typeof subscribeWorkspaceActions !== 'function') return undefined;
+        return subscribeWorkspaceActions((action) => {
+          if (action === null || action === undefined || action.action !== 'delete') return;
+          setDeletingWorkspace(false);
+          setWorkspaceDelete({ workspaceId: action.workspaceId, displayTitle: action.displayTitle });
+        });
+      }, [subscribeWorkspaceActions]);
 
       useEffect(() => {
         const timer = globalThis.setInterval(() => { setNow(Date.now()); }, 30000);
@@ -1609,6 +1632,17 @@ window.__ModuleLoader__.load({
         globalThis.document.addEventListener('keydown', onKeyDown);
         return () => { globalThis.document.removeEventListener('keydown', onKeyDown); };
       }, [confirmDelete]);
+      useEffect(() => {
+        if (!workspaceDelete) return undefined;
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape' || deletingWorkspace) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setWorkspaceDelete(null);
+        };
+        globalThis.document.addEventListener('keydown', onKeyDown);
+        return () => { globalThis.document.removeEventListener('keydown', onKeyDown); };
+      }, [workspaceDelete, deletingWorkspace]);
 
       const activeElement = () => {
         const doc = globalThis.document;
@@ -1829,6 +1863,23 @@ window.__ModuleLoader__.load({
         setAssigning(null);
         setEditor((current) => current && current.type === 'rename'
           && current.workspaceId === workspaceId && current.groupId === groupId ? null : current);
+      };
+      const cancelWorkspaceDelete = () => {
+        if (deletingWorkspace) return;
+        setWorkspaceDelete(null);
+      };
+      const confirmWorkspaceDelete = async () => {
+        if (workspaceDelete === null || deletingWorkspace || typeof deleteWorkspace !== 'function') return;
+        setDeletingWorkspace(true);
+        try {
+          await deleteWorkspace(workspaceDelete.workspaceId);
+          setWorkspaceDelete(null);
+          setNotice({ tone: 'success', text: t('workspace.deleted', { name: workspaceDelete.displayTitle }) });
+        } catch (error) {
+          setNotice({ tone: 'error', text: t('workspace.deleteError', { message: errorMessage(error) }) });
+        } finally {
+          setDeletingWorkspace(false);
+        }
       };
       const handleAssign = (sessionId, workspaceId, targetGroupId) => {
         setData((previous) => {
@@ -2098,6 +2149,10 @@ window.__ModuleLoader__.load({
         const targetKey = workspaceId + '::@workspace';
         const targetActive = dropTarget === targetKey && isDraggingWorkspace(workspaceId);
         const creating = editor !== null && editor.type === 'new' && editor.workspaceId === workspaceId && !searchActive;
+        const workspaceMenuTarget = { kind: 'sessionGroupsWorkspace', value: { workspaceId, displayTitle: model.title } };
+        const workspaceMenuTrigger = workspaceMenuBindings
+          ? workspaceMenuBindings.getTriggerProps(workspaceMenuTarget, { tabIndex: -1 }, 'dsg-workspace:' + workspaceId)
+          : {};
         const groupsToRender = searchActive ? model.groups.filter((group) => group.sessions.length > 0) : model.groups;
         const reorderEnabled = typeof insertWorkspaceBefore === 'function';
         const reorderProps = reorderEnabled ? {
@@ -2110,6 +2165,7 @@ window.__ModuleLoader__.load({
           key: 'header',
           className: 'dsg-workspace' + (targetActive ? ' is-drop-target' : ''),
           ...reorderProps,
+          ...workspaceMenuTrigger,
           ...dropProps(workspaceId, targetKey, null),
         },
         h('button', {
@@ -2139,6 +2195,32 @@ window.__ModuleLoader__.load({
               onClick: (event) => { event.stopPropagation(); openNewGroupEditor(workspaceId); },
             }, h(IconFolderPlus, { size: 15 }))
             : null)));
+        if (workspaceDelete !== null && workspaceDelete.workspaceId === workspaceId) {
+          children.push(h('div', {
+            key: 'workspace-delete-confirm',
+            className: 'dsg-confirm dsg-workspace-delete-confirm',
+            role: 'alertdialog',
+            'aria-label': t('workspace.menuDelete'),
+          },
+          h('div', { className: 'dsg-confirm-text' }, t('workspace.deleteConfirm', { name: workspaceDelete.displayTitle })),
+          deletingWorkspace
+            ? h('div', { className: 'dsg-confirm-text', role: 'status' }, t('workspace.deleting'))
+            : null,
+          h('div', { className: 'dsg-confirm-actions' },
+            h('button', {
+              type: 'button',
+              className: 'dsg-small-button',
+              autoFocus: true,
+              disabled: deletingWorkspace,
+              onClick: cancelWorkspaceDelete,
+            }, t('cancel')),
+            h('button', {
+              type: 'button',
+              className: 'dsg-small-button is-danger',
+              disabled: deletingWorkspace,
+              onClick: () => { void confirmWorkspaceDelete(); },
+            }, t('delete')))));
+        }
         if (expanded) {
           if (creating) {
             children.push(h(GroupNameForm, {
@@ -2347,6 +2429,36 @@ window.__ModuleLoader__.load({
       const workspaces = ctx.get('workspaces');
       const layout = ctx.get('layout');
       const sidebarRight = ctx.get('sidebarRight');
+      let workspaceActionHandler = null;
+      const menuText = typeof locale.bind === 'function'
+        ? locale.bind(NS)
+        : (key) => zh[key] || en[key] || key;
+      // Our custom workspace headers need their own right-click target: the
+      // shipped workspace contributions route to a dialog owned by the shipped
+      // browser, which this plugin shadows. Keep the destructive action local
+      // and use the public workspaces service after an explicit confirmation.
+      if (ctx.contextMenus && typeof ctx.contextMenus.register === 'function'
+        && typeof workspaces.delete === 'function') {
+        ctx.effect(() => ctx.contextMenus.register({
+          id: 'sessionGroups.workspaceActions',
+          target: 'sessionGroupsWorkspace',
+          order: 100,
+          resolve: (target) => {
+            if (!target || typeof target.workspaceId !== 'string' || typeof target.displayTitle !== 'string') return [];
+            return [{
+              id: 'delete',
+              label: menuText('workspace.menuDelete'),
+              icon: { key: 'workspace.delete' },
+              danger: true,
+              run: () => {
+                if (typeof workspaceActionHandler === 'function') {
+                  workspaceActionHandler({ action: 'delete', workspaceId: target.workspaceId, displayTitle: target.displayTitle });
+                }
+              },
+            }];
+          },
+        }), 'session-groups: workspace delete menu');
+      }
       // The normal right sidebar is a pushing grid track. Because this layout
       // leaves the active transcript anchored left, a narrow enough sidebar can
       // open into that unused right-hand space as an overlay instead. Fall
@@ -2548,6 +2660,13 @@ window.__ModuleLoader__.load({
         },
         async insertWorkspaceBefore(workspaceId, beforeWorkspaceId) {
           await workspaces.insertBefore(workspaceId, beforeWorkspaceId);
+        },
+        async deleteWorkspace(workspaceId) {
+          await workspaces.delete(workspaceId);
+        },
+        subscribeWorkspaceActions(handler) {
+          workspaceActionHandler = handler;
+          return () => { if (workspaceActionHandler === handler) workspaceActionHandler = null; };
         },
         async addWorkspace() {
           const path = await ui.pickDirectory();
