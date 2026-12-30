@@ -62,7 +62,7 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.6.3');
+  assert.equal(manifest.version, '0.6.4');
   assert.equal(manifest.type, 'module');
   assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
@@ -218,6 +218,7 @@ test('apply wraps the rightbar presentation: fits become overlay, non-fitting an
 
 test('apply registers the low-priority occupant and routes injected actions to the live services', async () => {
   const calls = [];
+  let forkError = null;
   let registration;
   let component;
   const disposers = [];
@@ -226,6 +227,12 @@ test('apply registers the low-priority occupant and routes injected actions to t
     startSession(workspaceId) { calls.push(['start', workspaceId]); },
     async unarchiveSession(id) { calls.push(['unarchive', id]); },
     async pickDirectory() { return nextPath; },
+    async forkSession(sessionId, onCreated, options) {
+      calls.push(['fork', sessionId, options && options.atSeq]);
+      if (forkError !== null) throw forkError;
+      if (typeof onCreated === 'function') onCreated('child-1');
+      return 'child-1';
+    },
   };
   let nextPath = '/picked/project';
   const workspaces = {
@@ -289,6 +296,22 @@ test('apply registers the low-priority occupant and routes injected actions to t
   assert.equal(receivedActions.length, 1, 'a removed sidebar no longer receives delete requests');
   nextPath = null;
   assert.equal(await actions.addWorkspace(), null, 'cancelled directory picking creates nothing');
+  const childId = await ui.forkSession('s1');
+  assert.equal(childId, 'child-1', 'the wrapped fork still resolves the child id');
+  assert.deepEqual(calls.slice(-2), [['fork', 's1', undefined], ['open', 'child-1']], 'a successful sidebar fork opens its new branch');
+  const forkNotices = [];
+  const unsubscribeFork = actions.subscribeForkNotice((notice) => { forkNotices.push(notice); });
+  forkError = Object.assign(new Error('no completed turn'), {
+    name: 'SessionForkError', rpcError: { code: 'session/fork-unavailable' },
+  });
+  await assert.rejects(ui.forkSession('s1'));
+  assert.deepEqual(forkNotices, [{ tone: 'error', text: api.zh['fork.unavailable'] }]);
+  forkError = Object.assign(new Error('needs migration'), {
+    name: 'SessionForkError', rpcError: { code: 'session/migration-required' },
+  });
+  await assert.rejects(ui.forkSession('s1'));
+  assert.equal(forkNotices.length, 1, 'native migration toast is not duplicated');
+  unsubscribeFork();
   for (const dispose of disposers.reverse()) dispose();
   nextPath = '/picked/after-unload';
   assert.equal(await actions.addWorkspace(), null, 'a disposed plugin does not create or start a session');

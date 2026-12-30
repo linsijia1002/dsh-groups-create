@@ -22,6 +22,7 @@ Assignments and group definitions persist automatically. A grouped session appea
 
 ## Other sidebar controls
 
+- **Forking opens the new branch.** A successful fork from the session context menu or shortcut now opens the newly created branch, matching the fork action at the bottom of the transcript. If the source has no completed turn yet, the sidebar reports why instead of giving no feedback; migration-required sessions keep the native notice.
 - **Workspace right-click deletion.** Right-click a real workspace header (its title or either action-button area) and choose **Delete workspace…**. A confirmation appears in place. Confirming removes only that workspace registration from the list; the folder and session logs stay, and its sessions return to Ungrouped. Cancel or Esc dismisses the confirmation, and a failure shows its reason.
 - **Switching sessions keeps the right-sidebar overlay.** A session switch mounts a fresh transcript view. The plugin waits for the new transcript geometry before deciding, so a pending mount never causes a premature fallback. Even when a previous session had fallen back to the shipped push, the next rightbar presentation briefly reflows and verifies the full-width column: it stays overlay when there is enough room and returns to push only when necessary. Repeated session switching therefore does not turn the overlay into a compressed layout.
 - **A finished task opens its folded group.** When a previously running session ends (successfully or with an error) and its group is folded, that group opens automatically. If its workspace or the Ungrouped bucket is also folded, those open too, so the completion indicator is visible immediately. Pauses waiting for approval or an answer do not trigger it; other groups and archived sessions stay as they were. The opened state is saved as the new sidebar view state.
@@ -44,6 +45,6 @@ Assignments and group definitions persist automatically. A grouped session appea
 
 ## Install
 
-Install from GitHub by entering `https://github.com/linsijia1002/dsh-groups-create` (a Git address) in DSH **Plugins → Add plugin**, or run `dsh plugin add https://github.com/linsijia1002/dsh-groups-create`. You can also download `dsh-groups-create-0.6.3.tgz` from this repository's Releases, or choose this repository directory as a local bundle in **Plugins → Add plugin**.
+Install from GitHub by entering `https://github.com/linsijia1002/dsh-groups-create` (a Git address) in DSH **Plugins → Add plugin**, or run `dsh plugin add https://github.com/linsijia1002/dsh-groups-create`. You can also download `dsh-groups-create-0.6.4.tgz` from this repository's Releases, or choose this repository directory as a local bundle in **Plugins → Add plugin**.
 
 Source repository: <https://github.com/linsijia1002/dsh-groups-create>. The manifest declares `^0.3.0-rc.4` for DSH `0.3.0-rc.4`. The Host side is a no-op `apply()`, and the browser side is one plain module with no build step, build-script dependency, or extra npm dependency. Run `npm test` (or `node --test tests/client.test.cjs`) for the test suite.

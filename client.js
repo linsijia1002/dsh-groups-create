@@ -36,6 +36,8 @@ window.__ModuleLoader__.load({
       'workspace.deleting': '正在删除工作区…',
       'workspace.deleted': '已从工作区列表移除“{name}”',
       'workspace.deleteError': '删除工作区失败：{message}',
+      'fork.unavailable': '这个会话还没有已完成的轮次，暂时无法分叉。请先完成一轮对话再试。',
+      'fork.failed': '分叉会话失败：{message}',
       'workspace.defaultName': '默认工作区',
       'workspace.unknown': '未命名工作区',
       'workspace.newSession': '新建会话',
@@ -106,6 +108,8 @@ window.__ModuleLoader__.load({
       'workspace.deleting': 'Deleting workspace…',
       'workspace.deleted': 'Removed “{name}” from the workspace list',
       'workspace.deleteError': 'Could not delete workspace: {message}',
+      'fork.unavailable': 'This session has no completed turn to fork yet. Finish a turn and try again.',
+      'fork.failed': 'Could not fork the session: {message}',
       'workspace.defaultName': 'Default workspace',
       'workspace.unknown': 'Untitled workspace',
       'workspace.newSession': 'New session',
@@ -564,6 +568,14 @@ window.__ModuleLoader__.load({
     function errorMessage(error) {
       if (error instanceof Error && error.message) return error.message;
       return String(error);
+    }
+
+    /** A visible reason for silent sidebar fork failures; null leaves native migration warnings alone. */
+    function forkErrorNotice(error, t) {
+      const code = error && error.name === 'SessionForkError' && error.rpcError && error.rpcError.code;
+      if (code === 'session/migration-required') return null;
+      if (code === 'session/fork-unavailable') return { tone: 'error', text: t('fork.unavailable') };
+      return { tone: 'error', text: t('fork.failed', { message: errorMessage(error) }) };
     }
 
     function groupErrorText(code, t) {
@@ -1546,7 +1558,7 @@ window.__ModuleLoader__.load({
         wide, expandSidebar, useSectionScroller, useSessions, useWorkspaces,
         useSessionStatus, usePanelInfo, t, addWorkspace, openSession, startSession, unarchiveSession,
         useContextMenu, renderFactorySlot, insertWorkspaceBefore,
-        subscribeWorkspaceActions, deleteWorkspace,
+        subscribeWorkspaceActions, deleteWorkspace, subscribeForkNotice,
       } = props;
       const list = useSessions((snapshot) => snapshot);
       const workspaceSnapshot = useWorkspaces((snapshot) => snapshot);
@@ -1593,6 +1605,10 @@ window.__ModuleLoader__.load({
           setWorkspaceDelete({ workspaceId: action.workspaceId, displayTitle: action.displayTitle });
         });
       }, [subscribeWorkspaceActions]);
+      useEffect(() => {
+        if (typeof subscribeForkNotice !== 'function') return undefined;
+        return subscribeForkNotice((nextNotice) => { setNotice(nextNotice); });
+      }, [subscribeForkNotice]);
 
       useEffect(() => {
         const timer = globalThis.setInterval(() => { setNow(Date.now()); }, 30000);
@@ -2430,9 +2446,43 @@ window.__ModuleLoader__.load({
       const layout = ctx.get('layout');
       const sidebarRight = ctx.get('sidebarRight');
       let workspaceActionHandler = null;
+      let forkNoticeHandler = null;
       const menuText = typeof locale.bind === 'function'
         ? locale.bind(NS)
         : (key) => zh[key] || en[key] || key;
+      // The sidebar's native fork item resolves a child and leaves the main
+      // view where it was, with no success cue; the chat footer's fork already
+      // opens its child. Make the sidebar gesture do the same, and surface the
+      // otherwise silent "no completed turn" refusal in our visible banner.
+      if (typeof ui.forkSession === 'function') {
+        ctx.effect(() => {
+          const originalFork = ui.forkSession;
+          const previousOwn = Object.getOwnPropertyDescriptor(ui, 'forkSession') || null;
+          const openForkedSession = async function (...args) {
+            let childId;
+            try {
+              childId = await originalFork.apply(this, args);
+            } catch (error) {
+              const notice = forkErrorNotice(error, menuText);
+              if (notice !== null && typeof forkNoticeHandler === 'function') forkNoticeHandler(notice);
+              throw error;
+            }
+            try {
+              ui.openSession(childId);
+            } catch (error) {
+              // The branch exists and remains listed even if navigation refused.
+            }
+            return childId;
+          };
+          ui.forkSession = openForkedSession;
+          return () => {
+            if (ui.forkSession === openForkedSession) {
+              if (previousOwn !== null) Object.defineProperty(ui, 'forkSession', previousOwn);
+              else delete ui.forkSession;
+            }
+          };
+        }, 'session-groups: fork opens the new branch and reports refusals');
+      }
       // Our custom workspace headers need their own right-click target: the
       // shipped workspace contributions route to a dialog owned by the shipped
       // browser, which this plugin shadows. Keep the destructive action local
@@ -2668,6 +2718,10 @@ window.__ModuleLoader__.load({
           workspaceActionHandler = handler;
           return () => { if (workspaceActionHandler === handler) workspaceActionHandler = null; };
         },
+        subscribeForkNotice(handler) {
+          forkNoticeHandler = handler;
+          return () => { if (forkNoticeHandler === handler) forkNoticeHandler = null; };
+        },
         async addWorkspace() {
           const path = await ui.pickDirectory();
           if (path === null || path === undefined || !alive) return null;
@@ -2693,6 +2747,7 @@ window.__ModuleLoader__.load({
         emptyData, normalizeData, addGroup, renameGroup, removeGroup, assignSession,
         toggleGroupCollapsed, setWorkspaceCollapsed, setUngroupedCollapsed, setShowArchived,
         runningStates, completedSessionIds, revealCompletedSessions,
+        forkErrorNotice,
         findCurrentSessionId, partitionGroupedSessions, computeStraySessions, workspaceReorderAnchor,
         rightbarOverlayFits, relativeLabel,
       },
