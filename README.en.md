@@ -45,6 +45,6 @@ Assignments and group definitions persist automatically. A grouped session appea
 
 ## Install
 
-Install from GitHub by entering `https://github.com/linsijia1002/dsh-groups-create` (a Git address) in DSH **Plugins → Add plugin**, or run `dsh plugin add https://github.com/linsijia1002/dsh-groups-create`. You can also download `dsh-groups-create-0.6.4.tgz` from this repository's Releases, or choose this repository directory as a local bundle in **Plugins → Add plugin**.
+Install from GitHub by entering `https://github.com/linsijia1002/dsh-groups-create` (a Git address) in DSH **Plugins → Add plugin**, or run `dsh plugin add https://github.com/linsijia1002/dsh-groups-create`. You can also download `dsh-groups-create-0.7.0.tgz` from this repository's Releases, or choose this repository directory as a local bundle in **Plugins → Add plugin**.
 
-Source repository: <https://github.com/linsijia1002/dsh-groups-create>. The manifest declares `^0.3.0-rc.4` for DSH `0.3.0-rc.4`. The Host side is a no-op `apply()`, and the browser side is one plain module with no build step, build-script dependency, or extra npm dependency. Run `npm test` (or `node --test tests/client.test.cjs`) for the test suite.
+Source repository: <https://github.com/linsijia1002/dsh-groups-create>. The manifest declares `^0.4.0-rc.2` for DSH `0.3.0-rc.4`. The Host side is a no-op `apply()`, and the browser side is one plain module with no build step, build-script dependency, or extra npm dependency. Run `npm test` (or `node --test tests/client.test.cjs`) for the test suite.

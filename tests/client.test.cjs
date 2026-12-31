@@ -62,9 +62,9 @@ function makeList(rows) {
 test('manifest, patch, locales, and self-contained icon meet the bundle contract', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.equal(manifest.name, 'dsh-groups-create');
-  assert.equal(manifest.version, '0.6.4');
+  assert.equal(manifest.version, '0.7.0');
   assert.equal(manifest.type, 'module');
-  assert.equal(manifest.engines.dsh, '^0.3.0-rc.4');
+  assert.equal(manifest.engines.dsh, '^0.4.0-rc.2');
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml');
   assert.equal(manifest.dsh.client.platform, 'web');
   assert.equal(manifest.dsh.client.immediately, true);

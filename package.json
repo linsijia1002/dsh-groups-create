@@ -1,6 +1,6 @@
 {
   "name": "dsh-groups-create",
-  "version": "0.6.4",
+  "version": "0.7.0",
   "description": "在 DSH 侧栏中按工作区分组管理会话，保留原生会话菜单与工作区拖动排序，并支持对话左对齐和右侧栏自适应浮层。",
   "license": "MIT",
   "author": "linsijia1002",
@@ -26,7 +26,7 @@
     "test": "node --test tests/client.test.cjs"
   },
   "engines": {
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.4.0-rc.2"
   },
   "exports": {
     ".": "./index.js",
